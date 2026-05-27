@@ -228,12 +228,28 @@ func (a *app) evaluateRules(tenantID string, telemetry map[string]any) {
 		}
 
 		if active, ok := result.(bool); ok && active {
-			a.triggerActions(ruleID, telemetry)
+			dispatched := a.triggerActions(ruleID, telemetry)
+			a.recordExecution(ruleID, tenantID, telemetry, dispatched)
 		}
 	}
 }
 
-func (a *app) triggerActions(ruleID string, telemetry map[string]any) {
+func (a *app) recordExecution(ruleID, tenantID string, telemetry map[string]any, dispatched int) {
+	deviceID, _ := telemetry["device_id"].(string)
+	payload, _ := telemetry["payload"].(map[string]any)
+	body, err := json.Marshal(payload)
+	if err != nil {
+		body = []byte("{}")
+	}
+	if _, err := a.db.Exec(`
+		INSERT INTO automation.rule_executions (rule_id, tenant_id, device_id, actions_dispatched, payload)
+		VALUES ($1::uuid, $2::uuid, NULLIF($3, '')::uuid, $4, $5::jsonb)
+	`, ruleID, tenantID, deviceID, dispatched, string(body)); err != nil {
+		log.Printf("record rule execution: %v", err)
+	}
+}
+
+func (a *app) triggerActions(ruleID string, telemetry map[string]any) int {
 	// Tenant scoping: só dispara ações cujo atuador pertence a um device do
 	// mesmo tenant da regra. Sem isso, qualquer rule_action criada apontando
 	// para actuator de outro tenant geraria comando indevido.
@@ -246,10 +262,11 @@ func (a *app) triggerActions(ruleID string, telemetry map[string]any) {
 		WHERE ra.rule_id = $1 AND d.tenant_id = r.tenant_id
 	`, ruleID)
 	if err != nil {
-		return
+		return 0
 	}
 	defer rows.Close()
 
+	dispatched := 0
 	for rows.Next() {
 		var actionID, actuatorID, payloadTemplate, topic, deviceID string
 		if err := rows.Scan(&actionID, &actuatorID, &payloadTemplate, &topic, &deviceID); err != nil {
@@ -278,7 +295,9 @@ func (a *app) triggerActions(ruleID string, telemetry map[string]any) {
 			continue
 		}
 		log.Printf("Action triggered for rule %s: Command sent to %s", ruleID, topic)
+		dispatched++
 	}
+	return dispatched
 }
 
 // renderPayloadTemplate substitui placeholders ${payload.x}, ${telemetry.y} no

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/data_numbers/data-management/internal/dashboard"
 	"github.com/golang-jwt/jwt/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/nats-io/nats.go"
@@ -38,9 +39,10 @@ type telemetryMessage struct {
 }
 
 type app struct {
-	db        *sql.DB
-	js        nats.JetStreamContext
-	jwtPubKey []byte
+	db         *sql.DB
+	js         nats.JetStreamContext
+	jwtPubKey  []byte
+	dashboard  *dashboard.Service
 }
 
 const (
@@ -84,7 +86,12 @@ func main() {
 		log.Printf("warning: could not read JWT public key from %s: %v", pubKeyPath, err)
 	}
 
-	a := &app{db: db, js: js, jwtPubKey: pubKey}
+	a := &app{
+		db:        db,
+		js:        js,
+		jwtPubKey: pubKey,
+		dashboard: dashboard.NewService(dashboard.NewPgRepo(db)),
+	}
 
 	subject := env("NATS_TELEMETRY_SUBJECT", telemetrySubj)
 	if err := a.subscribe(subject, nc); err != nil {
@@ -99,6 +106,7 @@ func main() {
 	})
 	mux.Handle("GET /devices/{id}/data", a.authMiddleware(http.HandlerFunc(a.listDeviceData)))
 	mux.Handle("GET /devices/{id}/aggregations", a.authMiddleware(http.HandlerFunc(a.aggregateDeviceData)))
+	mux.Handle("GET /dashboard", a.authMiddleware(http.HandlerFunc(a.dashboardSnapshot)))
 
 	port := env("HTTP_PORT", "3003")
 	log.Printf("data-management subscribed to %s and listening on :%s", subject, port)
@@ -295,6 +303,26 @@ func (a *app) aggregateDeviceData(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": out, "field": field, "bucket": bucket})
+}
+
+func (a *app) dashboardSnapshot(w http.ResponseWriter, r *http.Request) {
+	tenantID, _ := r.Context().Value(tenantIDKey).(string)
+	if tenantID == "" {
+		writeError(w, http.StatusUnauthorized, errors.New("missing tenant"))
+		return
+	}
+	window := 24 * time.Hour
+	if v := r.URL.Query().Get("window"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			window = d
+		}
+	}
+	snap, err := a.dashboard.Snapshot(r.Context(), tenantID, window)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
 }
 
 func parseTimeRange(r *http.Request) (time.Time, time.Time) {

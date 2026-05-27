@@ -188,6 +188,24 @@ BEGIN
 END
 $$;
 
+-- Log de disparos de regras. Cada linha = uma regra que avaliou TRUE para uma
+-- telemetria recebida. Usado pelo dashboard (count de "regras disparadas" no
+-- período) e por auditoria.
+CREATE TABLE IF NOT EXISTS automation.rule_executions (
+    execution_id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    rule_id UUID NOT NULL REFERENCES automation.rules(rule_id) ON DELETE CASCADE,
+    tenant_id UUID NOT NULL,
+    device_id UUID,
+    fired_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actions_dispatched INTEGER NOT NULL DEFAULT 0,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE INDEX IF NOT EXISTS idx_rule_executions_tenant_fired
+    ON automation.rule_executions(tenant_id, fired_at DESC);
+CREATE INDEX IF NOT EXISTS idx_rule_executions_rule
+    ON automation.rule_executions(rule_id);
+
 CREATE INDEX IF NOT EXISTS idx_users_tenant_id ON auth.users(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_acls_tenant_id ON gateway.acls(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_devices_data_tenant_id ON data_management.devices_data(tenant_id);
