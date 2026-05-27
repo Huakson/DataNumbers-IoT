@@ -8,6 +8,7 @@
     "event_id",
     "device_id",
     "template_id",
+    "tenant_id",
     "schema_version",
     "topic",
     "timestamp",
@@ -23,6 +24,10 @@
       "format": "uuid"
     },
     "template_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenant_id": {
       "type": "string",
       "format": "uuid"
     },
