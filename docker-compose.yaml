@@ -40,7 +40,7 @@ services:
     image: nats:2.10-alpine
     container_name: datanumbers-nats
     restart: unless-stopped
-    command: ["-js", "-sd", "/data", "-m", "8223"]
+    command: ["-js", "-sd", "/data", "-p", "4223", "-m", "8223"]
     ports:
       - "${NATS_CLIENT_PORT:-4223}:4223"
       - "${NATS_MONITOR_PORT:-8223}:8223"
