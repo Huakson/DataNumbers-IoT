@@ -207,6 +207,25 @@ export type HistoryEntry = {
   updated_at: string;
 };
 
+// --- Dashboard ---
+
+export type FieldStat = {
+  avg: number;
+  min: number;
+  max: number;
+  samples: number;
+  spark: number[] | null;
+};
+
+export type DashboardSnapshot = {
+  window: string;
+  generated_at: string;
+  temperature: FieldStat;
+  humidity: FieldStat;
+  messages_24h: number;
+  rules_fired_24h: number;
+};
+
 // --- Stream WebSocket envelope (publicado pelo gateway-emqx) ---
 
 export type TelemetryEnvelope = {

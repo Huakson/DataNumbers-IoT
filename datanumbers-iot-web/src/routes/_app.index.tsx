@@ -25,6 +25,7 @@ function HomePage() {
   const { data: me } = useQuery(queries.me());
   const devicesQ = useQuery(queries.devices());
   const { data: spaces = [] } = useQuery(queries.scenarios());
+  const { data: dash } = useQuery(queries.dashboard("24h"));
 
   const devices = devicesQ.data ?? [];
   const online = devices.filter((d) => d.device_status === "ONLINE").length;
@@ -90,8 +91,18 @@ function HomePage() {
               label: "Mensagens / min",
               value: msgsPerMin.toLocaleString("pt-BR"),
             },
-            { label: "Latência média", value: "34ms" },
-            { label: "Uptime 24h", value: "99.4%" },
+            {
+              label: "Mensagens 24h",
+              value: dash
+                ? dash.messages_24h.toLocaleString("pt-BR")
+                : "—",
+            },
+            {
+              label: "Regras 24h",
+              value: dash
+                ? dash.rules_fired_24h.toLocaleString("pt-BR")
+                : "—",
+            },
           ]}
         />
       </div>
@@ -99,36 +110,28 @@ function HomePage() {
       <div className="grid grid-cols-4 gap-3.5 mb-4">
         <Stat
           label="Temperatura média"
-          value="26.4"
+          value={dash ? dash.temperature.avg.toFixed(1) : "—"}
           unit="°C"
-          delta="+0.6"
-          deltaDir="up"
-          spark={demoSparks.temp}
+          spark={dash?.temperature.spark ?? []}
           color="oklch(0.7 0.18 50)"
         />
         <Stat
           label="Umidade média"
-          value="63"
+          value={dash ? dash.humidity.avg.toFixed(0) : "—"}
           unit="%"
-          delta="-2"
-          deltaDir="down"
-          spark={demoSparks.humidity}
+          spark={dash?.humidity.spark ?? []}
           color="oklch(0.65 0.13 230)"
         />
         <Stat
           label="Mensagens 24h"
-          value="3.2k"
-          delta="+12%"
-          deltaDir="up"
-          spark={demoSparks.messages}
+          value={dash ? formatCompact(dash.messages_24h) : "—"}
+          spark={dash?.temperature.spark ?? []}
           color="var(--accent)"
         />
         <Stat
           label="Regras disparadas"
-          value="6"
-          delta="+2"
-          deltaDir="up"
-          spark={demoSparks.rules}
+          value={dash ? dash.rules_fired_24h.toLocaleString("pt-BR") : "—"}
+          spark={dash?.humidity.spark ?? []}
           color="oklch(0.72 0.15 165)"
         />
       </div>
@@ -282,18 +285,11 @@ function HomePage() {
   );
 }
 
-/**
- * Sparklines da home — séries determinísticas com leve variação no carregamento
- * para o card não parecer estático. O backend ainda não expõe esses agregados
- * por tenant (`/api/data/...` é por device), então é placeholder visual até
- * termos endpoint próprio.
- */
-const demoSparks = {
-  temp: Array.from({ length: 24 }, (_, i) => 24 + Math.sin(i / 3) * 3 + Math.random() * 1.5),
-  humidity: Array.from({ length: 24 }, (_, i) => 60 + Math.cos(i / 4) * 8 + Math.random() * 2),
-  messages: Array.from({ length: 24 }, () => 80 + Math.random() * 40),
-  rules: Array.from({ length: 24 }, () => 1 + Math.random() * 4),
-};
+function formatCompact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return n.toLocaleString("pt-BR");
+}
 
 function AttentionRow({
   device,

@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { authService } from "./services/auth";
+import { dashboardService } from "./services/dashboard";
 import { actuatorsService, devicesService } from "./services/devices";
 import { gatewayService } from "./services/gateway";
 import { rulesService, scenariosService } from "./services/rules";
@@ -31,6 +32,7 @@ export const qk = {
     p?: { bucket?: string; from?: string; to?: string },
   ) => ["aggregation", id, field, p] as const,
   historys: () => ["historys"] as const,
+  dashboard: (window: string) => ["dashboard", window] as const,
 };
 
 export const queries = {
@@ -125,5 +127,13 @@ export const queries = {
     queryOptions({
       queryKey: qk.historys(),
       queryFn: () => gatewayService.listHistorys(),
+    }),
+
+  dashboard: (window: string = "24h") =>
+    queryOptions({
+      queryKey: qk.dashboard(window),
+      queryFn: () => dashboardService.snapshot(window),
+      refetchInterval: 30_000,
+      staleTime: 15_000,
     }),
 };
