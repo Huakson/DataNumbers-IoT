@@ -40,14 +40,14 @@ services:
     image: nats:2.10-alpine
     container_name: datanumbers-nats
     restart: unless-stopped
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    command: ["-js", "-sd", "/data", "-m", "8223"]
     ports:
-      - "${NATS_CLIENT_PORT:-4222}:4222"
-      - "${NATS_MONITOR_PORT:-8222}:8222"
+      - "${NATS_CLIENT_PORT:-4223}:4223"
+      - "${NATS_MONITOR_PORT:-8223}:8223"
     volumes:
       - nats-data:/data
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8222/healthz"]
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8223/healthz"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -65,7 +65,7 @@ services:
     ports:
       - "${NATS_UI_PORT:-3131}:8080"
     environment:
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4223
       BASE_URL: "http://localhost:${NATS_UI_PORT:-3131}"
       PORT: 8080
       ADMIN_USER: ${NATS_UI_ADMIN_USER:-admin}
@@ -98,7 +98,7 @@ services:
     ports:
       - "${EMQX_MQTT_PORT:-1883}:1883"
       - "${EMQX_WS_PORT:-8083}:8083"
-      - "${EMQX_WSS_PORT:-8084}:8084"
+      - "${EMQX_WSS_PORT:-8085}:8085"
       - "${EMQX_MQTTS_PORT:-8883}:8883"
       - "${EMQX_DASHBOARD_PORT:-18083}:18083"
     volumes:
@@ -120,7 +120,7 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "${AUTH_API_PORT:-3000}:3000"
+      - "${AUTH_API_PORT:-3007}:3007"
     volumes:
       - certs-data:/auth/certs
     environment:
@@ -130,11 +130,11 @@ services:
       PASSWORD_REDIS: ${REDIS_PASSWORD:-}
       JWT_PRIVATE_KEY_PATH: /auth/certs/private_key.pem
       JWT_PUBLIC_KEY_PATH: /auth/certs/public_key.pem
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:8080}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3007,http://localhost:8080}
     healthcheck:
       # /auth/verify-token sem header devolve 401 — usamos isso como sinal de
       # que o processo está vivo e respondendo HTTP.
-      test: ["CMD-SHELL", "wget -qO- --server-response http://localhost:3000/auth/verify-token 2>&1 | grep -q 'HTTP/1.1 401'"]
+      test: ["CMD-SHELL", "wget -qO- --server-response http://localhost:3007/auth/verify-token 2>&1 | grep -q 'HTTP/1.1 401'"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -166,8 +166,8 @@ services:
       HOST_EMQX: emqx
       PORT_EMQX: 1883
       ROUTER_PORT: 3002
-      NATS_URL: nats://nats:4222
-      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:8080}
+      NATS_URL: nats://nats:4223
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-http://localhost:3007,http://localhost:8080}
       JWT_PUBLIC_KEY_PATH: /app/certs/public_key.pem
     networks:
       - data-numbers-network
@@ -191,7 +191,7 @@ services:
       - certs-data:/app/certs:ro
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-numbers}:${POSTGRES_PASSWORD:-numbers}@postgres:5432/${POSTGRES_DB:-data_numbers_iot}?sslmode=disable"
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4223
       HTTP_PORT: 3001
       JWT_PUBLIC_KEY_PATH: /app/certs/public_key.pem
     networks:
@@ -216,7 +216,7 @@ services:
       - certs-data:/app/certs:ro
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-numbers}:${POSTGRES_PASSWORD:-numbers}@postgres:5432/${POSTGRES_DB:-data_numbers_iot}?sslmode=disable"
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4223
       NATS_TELEMETRY_SUBJECT: iot.telemetry.received
       HTTP_PORT: 3003
       JWT_PUBLIC_KEY_PATH: /app/certs/public_key.pem
@@ -242,7 +242,7 @@ services:
       - certs-data:/app/certs:ro
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-numbers}:${POSTGRES_PASSWORD:-numbers}@postgres:5432/${POSTGRES_DB:-data_numbers_iot}?sslmode=disable"
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4223
       HTTP_PORT: 3004
       JWT_PUBLIC_KEY_PATH: /app/certs/public_key.pem
     networks:
@@ -270,9 +270,16 @@ services:
     build:
       context: ./datanumbers-iot-web
       dockerfile: Dockerfile
+      args:
+        # URLs resolvidas no bundle. Vazio = mesma origem (o nginx do
+        # container web faz proxy de /api/* pro api-gateway interno).
+        VITE_API_URL: "${VITE_API_URL:-}"
+        VITE_WS_URL: "${VITE_WS_URL:-}"
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-3000}:80"
+      - "${WEB_PORT:-3030}:80"
+    depends_on:
+      - nginx
     networks:
       - data-numbers-network
 
